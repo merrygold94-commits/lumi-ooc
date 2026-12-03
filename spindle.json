@@ -1,0 +1,9 @@
+{
+  "version": "1.0.0",
+  "name": "Chat OOC Helper",
+  "identifier": "chat_ooc_helper",
+  "author": "User",
+  "description": "Adds an OOC preset drawer button between the wrench and more icons to insert OOC prompts into the chat input",
+  "permissions": [],
+  "entry_frontend": "index.js"
+}
