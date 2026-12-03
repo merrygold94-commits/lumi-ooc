@@ -364,62 +364,72 @@ export function setup(ctx) {
     render();
   }
 
-  // 하단 입력창 바로 위 '가로 툴바'만 정확히 찾아 스패너와 점3개 사이에 아이콘 버튼 삽입
+  // 입력창 바로 위 가로 툴바에서 스패너와 점3개 사이에 아이콘 버튼 삽입
   function injectOocToolbarButton() {
     if (document.getElementById("spindle-ooc-toolbar-btn")) return;
 
-    const candidateBars = Array.from(document.querySelectorAll("div, nav")).filter((bar) => {
-      const rect = bar.getBoundingClientRect();
-      // 세로 드롭다운 메뉴(높이 100px 이상)를 제외하고, 높이가 64px 이하인 한 줄짜리 가로 바만 선택
-      if (rect.width < 200 || rect.height === 0 || rect.height > 64) return false;
-      if (rect.top < window.innerHeight * 0.35) return false;
-
-      const btns = Array.from(bar.children).filter((c) => c.tagName === "BUTTON");
-      if (btns.length < 6 || btns.length > 11) return false;
-
-      // 첫 번째 버튼과 마지막 버튼이 같은 가로줄(Y좌표 차이 12px 이내)에 있는지 검증
-      const firstR = btns[0].getBoundingClientRect();
-      const lastR = btns[btns.length - 1].getBoundingClientRect();
-      return firstR.width > 0 && lastR.width > 0 && Math.abs(firstR.top - lastR.top) < 12;
+    // 1. 화면 하단 입력창(textarea)의 상단 좌표를 기준으로 바로 위 15~75px 높이 줄에 있는 버튼들을 수집
+    const textareas = Array.from(document.querySelectorAll("textarea")).filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 120 && r.height > 0 && r.top > window.innerHeight * 0.4;
     });
 
-    for (const bar of candidateBars) {
-      if (bar.dataset.spindleOocBar === "1") continue;
-      const btns = Array.from(bar.children).filter((c) => c.tagName === "BUTTON");
+    if (textareas.length === 0) return;
+    const inputRect = textareas[textareas.length - 1].getBoundingClientRect();
 
-      // 뒤에서 3번째: 스패너(🔧), 뒤에서 2번째: 점3개(•••), 마지막: 슬라이더(🎛️)
-      const wrenchBtn = btns[btns.length - 3];
-      const dotsBtn = btns[btns.length - 2];
-      if (!wrenchBtn || !dotsBtn) continue;
+    // 입력창 상단 경계보다 위쪽 8px ~ 75px 사이에 가로로 놓인 모든 버튼 탐색
+    const rowButtons = Array.from(document.querySelectorAll("button")).filter((btn) => {
+      const r = btn.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0 || r.height > 52) return false;
+      const diffY = inputRect.top - r.bottom;
+      return diffY >= -6 && diffY <= 68;
+    });
 
-      bar.dataset.spindleOocBar = "1";
+    if (rowButtons.length < 4) return;
 
-      const oocBtn = document.createElement("button");
-      oocBtn.id = "spindle-ooc-toolbar-btn";
-      oocBtn.type = "button";
-      oocBtn.title = "OOC 프리셋";
-      oocBtn.className = wrenchBtn.className;
-      oocBtn.style.cssText = wrenchBtn.style.cssText;
+    // X좌표(왼쪽 -> 오른쪽) 순으로 정렬
+    rowButtons.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
 
-      // 다른 툴바 아이콘들과 동일한 16x16 선형 SVG 아이콘 (괄호 말풍선)
-      oocBtn.innerHTML = `
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"
-             fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-          <path d="M10 8c-1.2 1-1.2 4 0 5"/>
-          <path d="M14 8c1.2 1 1.2 4 0 5"/>
-        </svg>
-      `;
+    // 오른쪽 끝 3개 버튼: [스패너(뒤에서 3번째), 점3개(뒤에서 2번째), 슬라이더(맨 오른쪽)]
+    const wrenchBtn = rowButtons[rowButtons.length - 3];
+    const dotsBtn = rowButtons[rowButtons.length - 2];
+    if (!wrenchBtn || !dotsBtn) return;
 
-      oocBtn.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openOocModal();
-      });
+    // 스패너 버튼과 점3개 버튼의 공통 부모 또는 바로 인접한 래퍼 찾기
+    const dotsTarget =
+      dotsBtn.parentElement && dotsBtn.parentElement !== wrenchBtn.parentElement && dotsBtn.parentElement.children.length === 1
+        ? dotsBtn.parentElement
+        : dotsBtn;
+    const container = dotsTarget.parentElement;
+    if (!container) return;
 
-      bar.insertBefore(oocBtn, dotsBtn);
-      break;
-    }
+    const oocBtn = document.createElement("button");
+    oocBtn.id = "spindle-ooc-toolbar-btn";
+    oocBtn.type = "button";
+    oocBtn.title = "OOC 프리셋";
+    oocBtn.className = wrenchBtn.className;
+    oocBtn.style.cssText = wrenchBtn.style.cssText;
+    oocBtn.style.display = "inline-flex";
+    oocBtn.style.alignItems = "center";
+    oocBtn.style.justifyContent = "center";
+
+    // 다른 아이콘들과 동일한 16x16 선형 SVG 아이콘 (괄호 말풍선)
+    oocBtn.innerHTML = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"
+           fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        <path d="M10 8c-1.2 1-1.2 4 0 5"/>
+        <path d="M14 8c1.2 1 1.2 4 0 5"/>
+      </svg>
+    `;
+
+    oocBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openOocModal();
+    });
+
+    container.insertBefore(oocBtn, dotsTarget);
   }
 
   let timer = null;
