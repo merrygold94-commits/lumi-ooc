@@ -39,12 +39,10 @@ export function setup(ctx) {
     } catch (_) {}
   }
 
-  // 루미버스 채팅 입력창(textarea / contenteditable)을 찾아 내용을 삽입 (전송은 하지 않음)
   function insertTextToChatInput(textToInsert) {
     const cleanInsert = (textToInsert || "").trim();
     if (!cleanInsert) return;
 
-    // 1순위: 화면 하단부의 textarea 탐색
     const textareas = Array.from(document.querySelectorAll("textarea")).filter((el) => {
       const rect = el.getBoundingClientRect();
       return rect.width > 100 && rect.height > 0 && rect.top > window.innerHeight * 0.4;
@@ -57,7 +55,6 @@ export function setup(ctx) {
         ? `${existingVal.replace(/\s+$/, "")}\n${cleanInsert}`
         : cleanInsert;
 
-      // React/Vue 등 프레임워크 제어 컴포넌트 값 강제 동기화
       const proto = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value");
       if (proto && proto.set) {
         proto.set.call(target, nextVal);
@@ -74,7 +71,6 @@ export function setup(ctx) {
       return;
     }
 
-    // 2순위: contenteditable 입력창일 경우 대응
     const editables = Array.from(document.querySelectorAll("[contenteditable='true']")).filter((el) => {
       const rect = el.getBoundingClientRect();
       return rect.width > 100 && rect.height > 0 && rect.top > window.innerHeight * 0.4;
@@ -96,13 +92,12 @@ export function setup(ctx) {
     setTimeout(() => modal.remove(), 140);
   }
 
-  // OOC 목록 & 추가/수정 팝업
   function openOocModal() {
     const existing = document.getElementById("spindle-ooc-modal");
     if (existing) existing.remove();
 
     let presets = loadPresets();
-    let editingId = null; // null이면 목록 모드, "__NEW__"면 새 추가, 그 외 id면 수정 모드
+    let editingId = null;
     const openedAt = Date.now();
 
     const modal = document.createElement("div");
@@ -159,7 +154,6 @@ export function setup(ctx) {
     }
 
     function render() {
-      // 추가 또는 수정 화면
       if (editingId !== null) {
         const targetItem =
           editingId === "__NEW__"
@@ -241,11 +235,10 @@ export function setup(ctx) {
         return;
       }
 
-      // 기본 OOC 목록 화면
       const listHtml =
         presets.length === 0
           ? `<div style="text-align:center; padding:32px 12px; color:#9ca3af; font-size:13px;">
-               저장된 OOC가 없습니다.<br/>우측 상단 <b>+</b> 버튼을 눌러 추가해 보세요.
+               저장된 OOC가 없습니다.<br/>우측 상단 <b>+ 추가</b> 버튼을 눌러 추가해 보세요.
              </div>`
           : presets
               .map(
@@ -308,7 +301,6 @@ export function setup(ctx) {
         render();
       });
 
-      // 항목 클릭 시 채팅창에 내용 삽입 후 모달 닫기 (전송 X)
       box.querySelectorAll(".sooc-item-card").forEach((card) => {
         card.addEventListener("click", (e) => {
           if (e.target.closest("button")) return;
@@ -322,7 +314,6 @@ export function setup(ctx) {
         });
       });
 
-      // 수정 버튼
       box.querySelectorAll(".sooc-edit-btn").forEach((btn) => {
         btn.addEventListener("click", (e) => {
           e.stopPropagation();
@@ -331,7 +322,6 @@ export function setup(ctx) {
         });
       });
 
-      // 삭제 버튼
       box.querySelectorAll(".sooc-del-btn").forEach((btn) => {
         btn.addEventListener("click", (e) => {
           e.stopPropagation();
@@ -374,26 +364,30 @@ export function setup(ctx) {
     render();
   }
 
-  // 하단 입력창 위 툴바(스패너와 점3개 사이)에 OOC 버튼 삽입
+  // 하단 입력창 바로 위 '가로 툴바'만 정확히 찾아 스패너와 점3개 사이에 아이콘 버튼 삽입
   function injectOocToolbarButton() {
     if (document.getElementById("spindle-ooc-toolbar-btn")) return;
 
-    // 화면 하단(입력창 바로 위)에 위치한 아이콘 툴바 탐색
     const candidateBars = Array.from(document.querySelectorAll("div, nav")).filter((bar) => {
       const rect = bar.getBoundingClientRect();
-      if (rect.width < 200 || rect.height === 0 || rect.top < window.innerHeight * 0.5) {
-        return false;
-      }
+      // 세로 드롭다운 메뉴(높이 100px 이상)를 제외하고, 높이가 64px 이하인 한 줄짜리 가로 바만 선택
+      if (rect.width < 200 || rect.height === 0 || rect.height > 64) return false;
+      if (rect.top < window.innerHeight * 0.35) return false;
+
       const btns = Array.from(bar.children).filter((c) => c.tagName === "BUTTON");
-      // ** , "" , 페르소나, 링크, 목록, 스패너, 점3개, 슬라이더 등 6~11개 버튼이 나열된 바
-      return btns.length >= 6 && btns.length <= 12;
+      if (btns.length < 6 || btns.length > 11) return false;
+
+      // 첫 번째 버튼과 마지막 버튼이 같은 가로줄(Y좌표 차이 12px 이내)에 있는지 검증
+      const firstR = btns[0].getBoundingClientRect();
+      const lastR = btns[btns.length - 1].getBoundingClientRect();
+      return firstR.width > 0 && lastR.width > 0 && Math.abs(firstR.top - lastR.top) < 12;
     });
 
     for (const bar of candidateBars) {
       if (bar.dataset.spindleOocBar === "1") continue;
       const btns = Array.from(bar.children).filter((c) => c.tagName === "BUTTON");
 
-      // 뒤에서 3번째가 스패너(🔧), 뒤에서 2번째가 점3개(•••), 마지막이 슬라이더(🎛️)
+      // 뒤에서 3번째: 스패너(🔧), 뒤에서 2번째: 점3개(•••), 마지막: 슬라이더(🎛️)
       const wrenchBtn = btns[btns.length - 3];
       const dotsBtn = btns[btns.length - 2];
       if (!wrenchBtn || !dotsBtn) continue;
@@ -406,15 +400,16 @@ export function setup(ctx) {
       oocBtn.title = "OOC 프리셋";
       oocBtn.className = wrenchBtn.className;
       oocBtn.style.cssText = wrenchBtn.style.cssText;
-      oocBtn.style.fontSize = "11px";
-      oocBtn.style.fontWeight = "800";
-      oocBtn.style.letterSpacing = "-0.3px";
-      oocBtn.style.padding = "0 6px";
-      oocBtn.style.minWidth = "32px";
-      oocBtn.style.display = "inline-flex";
-      oocBtn.style.alignItems = "center";
-      oocBtn.style.justifyContent = "center";
-      oocBtn.textContent = "OOC";
+
+      // 다른 툴바 아이콘들과 동일한 16x16 선형 SVG 아이콘 (괄호 말풍선)
+      oocBtn.innerHTML = `
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"
+             fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          <path d="M10 8c-1.2 1-1.2 4 0 5"/>
+          <path d="M14 8c1.2 1 1.2 4 0 5"/>
+        </svg>
+      `;
 
       oocBtn.addEventListener("click", (e) => {
         e.preventDefault();
@@ -422,7 +417,6 @@ export function setup(ctx) {
         openOocModal();
       });
 
-      // 스패너(wrenchBtn) 다음, 점3개(dotsBtn) 바로 앞에 삽입
       bar.insertBefore(oocBtn, dotsBtn);
       break;
     }
